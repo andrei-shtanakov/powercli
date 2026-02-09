@@ -15,15 +15,16 @@ Control battery charge thresholds, monitor battery health, and extend your lapto
 
 ## Supported Hardware
 
-| Vendor | Module | Start Threshold | Stop Threshold |
-|--------|--------|:-:|:-:|
-| Lenovo ThinkPad | thinkpad_acpi | ✅ | ✅ |
-| ASUS | asus-wmi | ❌ | ✅ |
-| Huawei | huawei-wmi | ✅ | ✅ |
-| Samsung | samsung-laptop | ❌ | ✅ |
-| LG | lg-laptop | ❌ | ✅ |
-| System76 | system76_acpi | ✅ | ✅ |
-| Framework | framework-laptop | ✅ | ✅ |
+| Vendor | Module | Start Threshold | Stop Threshold | Notes |
+|--------|--------|:-:|:-:|-------|
+| Lenovo ThinkPad | thinkpad_acpi | ✅ | ✅ | |
+| ASUS | asus-wmi | ❌ | ✅ | |
+| Huawei | huawei-wmi | ✅ | ✅ | |
+| Samsung | samsung-laptop | ❌ | ✅ | |
+| LG | lg-laptop | ❌ | ✅ | |
+| System76 | system76_acpi | ✅ | ✅ | |
+| Framework | framework-laptop | ✅ | ✅ | |
+| Acer | acer-wmi-battery | ❌ | ✅ | Binary: 80% or off. Out-of-tree module via [DKMS](https://github.com/frederik-h/acer-wmi-battery) |
 
 ## Quick Start
 
@@ -38,8 +39,8 @@ make install-user
 # System install (enables charge threshold control)
 make install-system
 
-# Or manually
-uv sync --extra all
+# Or manually (uses system Python for PyGObject/gi access)
+make dev
 ```
 
 ## Usage
@@ -87,10 +88,11 @@ PowerCtl Battery Status
 ## Architecture
 
 ```
-powerctld (daemon)  ←→  Unix socket  ←→  powerctl (CLI)
-    │                                      powerctl-tray (indicator)
+powerctld (daemon)  ←→  Unix socket (JSON)  ←→  powerctl (CLI)
+    │                                              powerctl-tray (indicator)
     │
-    ├── sysfs (/sys/class/power_supply/BAT0/)
+    ├── sysfs (/sys/class/power_supply/BAT*/)
+    ├── Acer WMI (/sys/bus/wmi/drivers/acer-wmi-battery/)
     ├── SQLite (health logging)
     └── notify-send (notifications)
 ```

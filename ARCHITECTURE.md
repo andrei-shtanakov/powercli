@@ -15,7 +15,7 @@ PowerCtl is a Linux analog of AlDente for macOS. It allows users to set battery 
 │  └──────┬───────┘  └────┬─────┘  └───────┬───────┘  │
 │         │               │                │           │
 │         └───────────┬───┴────────────────┘           │
-│                     │ D-Bus IPC                      │
+│                     │ JSON over Unix socket          │
 │         ┌───────────▼──────────────┐                 │
 │         │     powerctld (daemon)   │                 │
 │         │  ┌─────────────────────┐ │                 │
@@ -38,16 +38,16 @@ PowerCtl is a Linux analog of AlDente for macOS. It allows users to set battery 
 
 ## Components
 
-### 1. powerctld — System Daemon (systemd service, runs as root)
+### 1. powerctld — System Daemon (systemd service)
 - Monitors battery state via sysfs polling (every 30s)
-- Reads/writes charge thresholds to kernel sysfs
-- Exposes D-Bus API for unprivileged clients
+- Reads/writes charge thresholds to kernel sysfs (or Acer WMI health_mode)
+- Exposes JSON API over Unix socket (`/run/powerctl.sock` or `/run/user/{uid}/powerctl.sock`)
 - Logs battery health history to SQLite
 - Sends desktop notifications (charge complete, threshold reached, health alerts)
 
 ### 2. powerctl — CLI Tool
-- Communicates with daemon via D-Bus
-- Commands: `status`, `set-threshold`, `profile`, `health`, `history`
+- Communicates with daemon via Unix socket; falls back to direct sysfs reads
+- Commands: `status`, `set`, `health`, `history`, `config`, `daemon`
 
 ### 3. System Tray Indicator
 - Shows battery %, charging status, active threshold
@@ -71,12 +71,13 @@ PowerCtl is a Linux analog of AlDente for macOS. It allows users to set battery 
 | LG         | lg-laptop         | ✅ Stop only      |
 | System76   | system76_acpi     | ✅ Start + Stop   |
 | Framework  | framework-laptop  | ✅ Start + Stop   |
+| Acer       | acer-wmi-battery  | ❌ Binary: 80% or off (DKMS) |
 | Other      | varies            | ⚠️ Check sysfs    |
 
 ## Sysfs Interface
 
 ```
-/sys/class/power_supply/BAT0/
+/sys/class/power_supply/BAT*/
 ├── capacity              # Current charge %
 ├── status                # Charging/Discharging/Full/Not charging
 ├── voltage_now           # Current voltage (µV)
@@ -87,24 +88,30 @@ PowerCtl is a Linux analog of AlDente for macOS. It allows users to set battery 
 ├── technology            # Li-ion, Li-poly, etc.
 ├── charge_control_start_threshold  # Start charging below this %
 └── charge_control_end_threshold    # Stop charging at this %
+
+# Acer WMI (out-of-tree module, binary toggle)
+/sys/bus/wmi/drivers/acer-wmi-battery/
+├── health_mode           # 1 = limit to 80%, 0 = charge to 100%
+├── calibration_mode      # 1 = start calibration cycle
+└── temperature           # Battery temperature
 ```
 
-## D-Bus API
+## Unix Socket API
 
-Service: `org.powerctl.Daemon`
-Path: `/org/powerctl/Battery`
+Socket: `/run/powerctl.sock` (root) or `/run/user/{uid}/powerctl.sock` (user)
 
-### Methods
-- `GetStatus() → dict` — full battery status
-- `SetThreshold(start: int, end: int)` — set charge thresholds
-- `GetThreshold() → (start: int, end: int)`
-- `GetHealth() → dict` — health metrics
-- `GetHistory(days: int) → array` — historical data
-- `SetProfile(name: string)` — power-saver/balanced/performance
+JSON request/response over Unix stream socket. Client sends JSON, daemon responds with JSON.
 
-### Signals
-- `ThresholdReached(level: int)` — battery hit configured threshold
-- `HealthAlert(message: string)` — battery health degradation warning
+### Commands
+- `{"command": "status"}` — full battery status
+- `{"command": "set-threshold", "end": 80}` — set charge threshold
+- `{"command": "set-threshold", "end": 80, "start": 75}` — with resume point
+- `{"command": "get-threshold"}` — current thresholds
+- `{"command": "health"}` — health metrics and degradation rate
+- `{"command": "history", "hours": 24}` — historical data
+- `{"command": "config"}` — get config
+- `{"command": "config", "set": {"key": "value"}}` — update config
+- `{"command": "ping"}` — health check
 
 ## Data Storage
 
@@ -131,9 +138,9 @@ CREATE TABLE config (
 ## Technology Choices
 
 ### Python Prototype (this repo)
-- **Daemon**: asyncio + sdbus (systemd D-Bus bindings)
-- **CLI**: Click
-- **Tray**: pystray + Pillow or GTK StatusIcon
+- **Daemon**: asyncio (Unix socket server + monitoring loop)
+- **CLI**: argparse
+- **Tray**: pystray (appindicator backend) + Pillow
 - **DB**: sqlite3
 
 ### Future Rust Rewrite
