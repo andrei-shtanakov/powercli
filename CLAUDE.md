@@ -9,18 +9,15 @@ PowerCtl is a Linux battery management tool (analog of macOS AlDente). It sets b
 ## Development Commands
 
 ```bash
-# Install for development (creates .venv, installs deps + project in editable mode)
-make dev                          # uv sync --extra all
+# Install for development
+# Creates .venv with system Python + --system-site-packages (for PyGObject/gi)
+# Then installs project deps via uv pip
+make dev
 
-# Run components via uv
-uv run python -m src.cli status  # CLI (entry point: powerctl)
-uv run python -m src.daemon      # Daemon (entry point: powerctld)
-uv run python -m src.tray        # System tray (entry point: powerctl-tray)
-
-# Or via entry points after sync
-uv run powerctl status
-uv run powerctld
-uv run powerctl-tray
+# Run components via venv entry points (NOT uv run — it recreates the venv)
+.venv/bin/powerctl status
+.venv/bin/powerctld
+.venv/bin/powerctl-tray           # or: make tray
 
 # Installation
 make install-user                 # User-level install with systemd user service
@@ -29,6 +26,8 @@ make uninstall
 ```
 
 Package manager is **uv** (lock file: `uv.lock`). Build backend is **hatchling**.
+
+**Important:** Do not use `uv run` — it recreates the venv without `--system-site-packages`, breaking access to system `PyGObject` (`gi`) which is required for the appindicator tray backend.
 
 No test suite exists yet.
 
@@ -46,7 +45,7 @@ CLI (cli.py) / Tray (tray.py)
   Battery sysfs interface (battery.py)  ──→  /sys/class/power_supply/BAT0/
 ```
 
-**battery.py** — Reads/writes Linux sysfs for battery data. Detects laptop vendor (ThinkPad, ASUS, Huawei, Samsung, LG, System76, Framework) via `/proc/modules` and DMI data. Each vendor has different threshold capabilities and sysfs paths.
+**battery.py** — Reads/writes Linux sysfs for battery data. Detects laptop vendor (ThinkPad, ASUS, Huawei, Samsung, LG, System76, Framework) via `/proc/modules` and DMI data. Each vendor has different threshold capabilities and sysfs paths. `resolve_battery_name()` provides automatic fallback from default `BAT0` to the first detected battery (e.g. `BAT1`).
 
 **daemon.py** — asyncio-based daemon. Polls battery state (default 30s), enforces charge thresholds, logs health data to SQLite (default 5min intervals), sends desktop notifications via `notify-send`. Exposes a Unix socket server for IPC. Config lives at `/etc/powerctl/config.json` (system) or `~/.config/powerctl/config.json` (user).
 
@@ -54,7 +53,7 @@ CLI (cli.py) / Tray (tray.py)
 
 **cli.py** — argparse CLI. Sends JSON commands to daemon via Unix socket. Falls back to direct sysfs reads if daemon is unavailable. Commands: `status`, `set`, `health`, `history`, `config`, `daemon`.
 
-**tray.py** — pystray + Pillow system tray icon. Generates dynamic battery icons. Communicates with daemon synchronously. Background refresh thread (30s).
+**tray.py** — pystray + Pillow system tray icon. Uses appindicator backend (requires system `python3-gobject` + `libappindicator-gtk3`). Generates dynamic 64x64 battery icons with capacity fill and charging bolt. Communicates with daemon synchronously. Background refresh thread (30s). Menu shows `{percent}% - {status}` and charge limit presets.
 
 ## Key Patterns
 
@@ -64,7 +63,10 @@ CLI (cli.py) / Tray (tray.py)
 - Graceful fallback: CLI reads sysfs directly when daemon is down
 - Config merging: system config loaded first, user config overrides
 - Socket permissions set to 0o666 for non-root client access
+- Battery name auto-detection: `resolve_battery_name()` falls back from BAT0 to first real battery
 
-## Entry Point Mismatch
+## Known Constraints
 
-`pyproject.toml` entry points reference `src.cli:main`, `src.daemon:run_daemon`, `src.tray:run_tray` — but modules currently live in the project root, not a `src/` directory. This needs reconciliation if packaging is attempted.
+- **pystray Xorg Latin-1**: The Xorg backend encodes WM_NAME as Latin-1. Avoid non-ASCII characters (em-dash, etc.) in `pystray.Icon` titles and menu labels.
+- **pystray callbacks**: `MenuItem` callbacks receive `(icon, item)` — lambdas must accept both args.
+- **System dependencies for tray**: Requires system packages `python3-gobject` and `libappindicator-gtk3` for the appindicator backend. The venv must be created with `--system-site-packages` to access `gi`.

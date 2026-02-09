@@ -182,17 +182,11 @@ class TrayIndicator:
         status = self._status
         cap = status.get("capacity", "?")
         bat_status = status.get("status", "Unknown")
-        health = status.get("health", 0)
         threshold = status.get("threshold_end", -1)
 
         items = [
             pystray.MenuItem(
-                f"Battery: {cap}% — {bat_status}",
-                None,
-                enabled=False,
-            ),
-            pystray.MenuItem(
-                f"Health: {health}%",
+                f"{cap}% - {bat_status}",
                 None,
                 enabled=False,
             ),
@@ -210,8 +204,8 @@ class TrayIndicator:
                 ),
             ),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Refresh", lambda: self._update()),
-            pystray.MenuItem("Quit", lambda: self._quit()),
+            pystray.MenuItem("Refresh", lambda icon, item: self._update()),
+            pystray.MenuItem("Quit", lambda icon, item: self._quit()),
         ]
 
         return pystray.Menu(*items)
@@ -236,9 +230,7 @@ class TrayIndicator:
 
             self._icon.icon = create_battery_icon(cap, status, health)
             self._icon.menu = self._build_menu()
-            self._icon.title = (
-                f"PowerCtl: {cap}% — {status}"
-            )
+            self._icon.title = f"{cap}% - {status}"
 
     def _auto_refresh(self):
         """Background thread for periodic updates."""
@@ -270,7 +262,7 @@ class TrayIndicator:
         self._icon = pystray.Icon(
             "powerctl",
             icon=icon,
-            title=f"PowerCtl: {cap}% — {status}",
+            title=f"{cap}% - {status}",
             menu=self._build_menu(),
         )
 
@@ -279,6 +271,7 @@ class TrayIndicator:
         refresh_thread.start()
 
         self._icon.run()
+        print("Tray exited.")
 
 
 def run_tray():

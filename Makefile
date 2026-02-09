@@ -30,10 +30,14 @@ install-system:
 	@echo "✓ Installed system-wide. Log out and back in for group membership."
 	@echo "  Then run 'uv run powerctl status' to check."
 
-# Development mode
+# Development mode (uses system Python for PyGObject/gi access)
 dev:
-	uv sync --extra all
-	@echo "✓ Dev install complete. Run: uv run python -m src.cli status"
+	/usr/bin/python3 -m venv --system-site-packages .venv
+	uv pip install -e ".[all]"
+	@echo "✓ Dev install complete. Run: .venv/bin/powerctl status"
+
+tray:
+	.venv/bin/powerctl-tray
 
 uninstall:
 	-systemctl --user disable --now powerctld 2>/dev/null

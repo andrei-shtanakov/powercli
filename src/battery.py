@@ -158,6 +158,7 @@ def detect_vendor() -> Vendor:
 
 def detect_threshold_capability(battery_name: str = "BAT0") -> ThresholdCapability:
     """Detect what charge threshold controls are available."""
+    battery_name = resolve_battery_name(battery_name)
     bat_path = POWER_SUPPLY_PATH / battery_name
     cap = ThresholdCapability(vendor=detect_vendor())
 
@@ -197,8 +198,18 @@ def detect_threshold_capability(battery_name: str = "BAT0") -> ThresholdCapabili
     return cap
 
 
+def resolve_battery_name(battery_name: str = "BAT0") -> str:
+    """Return battery_name if it exists, otherwise the first detected battery."""
+    bat_path = POWER_SUPPLY_PATH / battery_name
+    if bat_path.exists():
+        return battery_name
+    batteries = detect_batteries()
+    return batteries[0] if batteries else battery_name
+
+
 def get_battery_info(battery_name: str = "BAT0") -> BatteryInfo:
     """Read complete battery information from sysfs."""
+    battery_name = resolve_battery_name(battery_name)
     bat_path = POWER_SUPPLY_PATH / battery_name
     info = BatteryInfo(name=battery_name)
 
@@ -282,6 +293,7 @@ def set_charge_threshold(
         start: Start charging below this percentage (optional, vendor-dependent)
         battery_name: Battery device name
     """
+    battery_name = resolve_battery_name(battery_name)
     cap = detect_threshold_capability(battery_name)
 
     if not cap.supports_end:
