@@ -15,6 +15,7 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 POWER_SUPPLY_PATH = Path("/sys/class/power_supply")
+ACER_WMI_HEALTH_MODE = Path("/sys/bus/wmi/drivers/acer-wmi-battery/health_mode")
 
 
 class BatteryStatus(Enum):
@@ -32,6 +33,7 @@ class Vendor(Enum):
     SAMSUNG = "samsung"
     LG = "lg"
     SYSTEM76 = "system76"
+    ACER = "acer"
     FRAMEWORK = "framework"
     GENERIC = "generic"
 
@@ -132,6 +134,8 @@ def detect_vendor() -> Vendor:
             return Vendor.LG
         if "system76_acpi" in modules:
             return Vendor.SYSTEM76
+        if "acer_wmi" in modules:
+            return Vendor.ACER
 
     # Check DMI
     dmi_vendor = Path("/sys/class/dmi/id/sys_vendor")
@@ -150,6 +154,8 @@ def detect_vendor() -> Vendor:
             return Vendor.LG
         if "system76" in vendor_lower:
             return Vendor.SYSTEM76
+        if "acer" in vendor_lower:
+            return Vendor.ACER
         if "framework" in vendor_lower:
             return Vendor.FRAMEWORK
 
@@ -187,13 +193,18 @@ def detect_threshold_capability(battery_name: str = "BAT0") -> ThresholdCapabili
     # Vendor-specific: ASUS via platform driver
     if not cap.supports_end:
         asus_path = Path("/sys/class/power_supply/BAT0/charge_control_end_threshold")
-        # Alternative ASUS path
         asus_platform = Path("/sys/devices/platform/asus-nb-wmi/charge_control_end_threshold")
         for p in [asus_path, asus_platform]:
             if p.exists():
                 cap.supports_end = True
                 cap.end_path = p
                 break
+
+    # Vendor-specific: Acer WMI battery health_mode (binary: 0=off, 1=limit 80%)
+    if not cap.supports_end and ACER_WMI_HEALTH_MODE.exists():
+        cap.supports_end = True
+        cap.end_path = ACER_WMI_HEALTH_MODE
+        cap.vendor = Vendor.ACER
 
     return cap
 
@@ -275,7 +286,12 @@ def get_battery_info(battery_name: str = "BAT0") -> BatteryInfo:
     if cap.supports_start and cap.start_path:
         info.threshold_start = _read_sysfs_int(cap.start_path, -1)
     if cap.supports_end and cap.end_path:
-        info.threshold_end = _read_sysfs_int(cap.end_path, -1)
+        if cap.vendor == Vendor.ACER:
+            # Acer health_mode: 1=limit 80%, 0=no limit (100%)
+            health_mode = _read_sysfs_int(cap.end_path, 0)
+            info.threshold_end = 80 if health_mode == 1 else 100
+        else:
+            info.threshold_end = _read_sysfs_int(cap.end_path, -1)
 
     return info
 
@@ -308,6 +324,16 @@ def set_charge_threshold(
 
     if start is not None and not (20 <= start < end):
         return False, f"Start threshold must be between 20 and {end - 1}"
+
+    # Acer: binary health_mode (80% or off)
+    if cap.vendor == Vendor.ACER and cap.end_path:
+        health_mode = "1" if end <= 80 else "0"
+        if not _write_sysfs(cap.end_path, health_mode):
+            return False, f"Failed to write health_mode to {cap.end_path}"
+        if health_mode == "1":
+            return True, "Acer health mode enabled: charging limited to 80%"
+        else:
+            return True, "Acer health mode disabled: charging to 100%"
 
     # For vendors that support both, set start first (some require start < end)
     if start is not None and cap.supports_start and cap.start_path:
