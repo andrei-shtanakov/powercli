@@ -45,7 +45,7 @@ CLI (cli.py) / Tray (tray.py)
   Battery sysfs interface (battery.py)  ──→  /sys/class/power_supply/BAT0/
 ```
 
-**battery.py** — Reads/writes Linux sysfs for battery data. Detects laptop vendor (ThinkPad, ASUS, Huawei, Samsung, LG, System76, Framework) via `/proc/modules` and DMI data. Each vendor has different threshold capabilities and sysfs paths. `resolve_battery_name()` provides automatic fallback from default `BAT0` to the first detected battery (e.g. `BAT1`).
+**battery.py** — Reads/writes Linux sysfs for battery data. Detects laptop vendor (ThinkPad, ASUS, Huawei, Samsung, LG, System76, Framework, Acer) via `/proc/modules` and DMI data. Each vendor has different threshold capabilities and sysfs paths. `resolve_battery_name()` provides automatic fallback from default `BAT0` to the first detected battery (e.g. `BAT1`).
 
 **daemon.py** — asyncio-based daemon. Polls battery state (default 30s), enforces charge thresholds, logs health data to SQLite (default 5min intervals), sends desktop notifications via `notify-send`. Exposes a Unix socket server for IPC. Config lives at `/etc/powerctl/config.json` (system) or `~/.config/powerctl/config.json` (user).
 
@@ -64,6 +64,19 @@ CLI (cli.py) / Tray (tray.py)
 - Config merging: system config loaded first, user config overrides
 - Socket permissions set to 0o666 for non-root client access
 - Battery name auto-detection: `resolve_battery_name()` falls back from BAT0 to first real battery
+
+## Acer WMI Battery Support
+
+Acer laptops use a binary `health_mode` toggle via the out-of-tree `acer-wmi-battery` kernel module ([github.com/frederik-h/acer-wmi-battery](https://github.com/frederik-h/acer-wmi-battery)), not standard sysfs charge thresholds. The sysfs path is `/sys/bus/wmi/drivers/acer-wmi-battery/health_mode` (1 = limit to 80%, 0 = charge to 100%).
+
+In `battery.py`, Acer is handled specially:
+- `detect_threshold_capability()` checks for the WMI health_mode path
+- `get_battery_info()` translates health_mode 1→80%, 0→100% for `threshold_end`
+- `set_charge_threshold()` writes "1" (if end<=80) or "0" (if end>80) instead of a percentage
+
+The module requires DKMS for persistence across kernel updates. The health_mode value resets on reboot — a systemd oneshot service is needed to re-enable it at boot.
+
+Writing health_mode requires root. The daemon needs to run as root or use a udev rule to grant write access.
 
 ## Known Constraints
 
