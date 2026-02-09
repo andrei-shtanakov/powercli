@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "powerctl"
+version = "0.1.0"
+description = "Linux battery management tool — AlDente for Linux"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Andrei" }]
+
+dependencies = []
+
+[project.optional-dependencies]
+tray = ["pystray>=0.19", "Pillow>=10.0"]
+all = ["pystray>=0.19", "Pillow>=10.0"]
+
+[project.scripts]
+powerctl = "src.cli:main"
+powerctld = "src.daemon:run_daemon"
+powerctl-tray = "src.tray:run_tray"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]

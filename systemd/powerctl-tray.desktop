@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=PowerCtl Tray
+Comment=Battery management system tray indicator
+Exec=__PROJECT_DIR__/.venv/bin/powerctl-tray
+Icon=battery
+Terminal=false
+Categories=System;Monitor;
+X-GNOME-Autostart-enabled=true

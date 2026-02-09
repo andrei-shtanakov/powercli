@@ -1,0 +1,13 @@
+[Unit]
+Description=PowerCtl Battery Management Daemon
+After=multi-user.target
+
+[Service]
+Type=simple
+WorkingDirectory=__PROJECT_DIR__
+ExecStart=__PROJECT_DIR__/.venv/bin/powerctld
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

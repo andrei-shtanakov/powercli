@@ -1,0 +1,4 @@
+# Grant the powerctl group write access to battery charge thresholds
+SUBSYSTEM=="power_supply", KERNEL=="BAT*", \
+  RUN+="/bin/chgrp powerctl /sys/class/power_supply/%k/charge_control_start_threshold /sys/class/power_supply/%k/charge_control_end_threshold", \
+  RUN+="/bin/chmod g+w /sys/class/power_supply/%k/charge_control_start_threshold /sys/class/power_supply/%k/charge_control_end_threshold"
